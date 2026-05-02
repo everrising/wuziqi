@@ -10,6 +10,12 @@ const GAME_PLAYING = 0;
 const GAME_BLACK_WIN = 1;
 const GAME_WHITE_WIN = 2;
 const GAME_DRAW = 3;
+const GAME_FORBIDDEN_MOVE = 4;
+
+const FORBIDDEN_NONE = 0;
+const FORBIDDEN_DOUBLE_THREE = 1;
+const FORBIDDEN_DOUBLE_FOUR = 2;
+const FORBIDDEN_LONG_CHAIN = 3;
 
 const directions = [
     [0, 1],
@@ -18,10 +24,24 @@ const directions = [
     [1, -1]
 ];
 
+const forbiddenNames = {
+    [FORBIDDEN_NONE]: "无禁手",
+    [FORBIDDEN_DOUBLE_THREE]: "三三禁手",
+    [FORBIDDEN_DOUBLE_FOUR]: "四四禁手",
+    [FORBIDDEN_LONG_CHAIN]: "长连禁手"
+};
+
+const forbiddenDescriptions = {
+    [FORBIDDEN_DOUBLE_THREE]: "一着棋同时形成两个或更多活三（包括连活三和跳活三）",
+    [FORBIDDEN_DOUBLE_FOUR]: "一着棋同时形成两个或更多四（包括活四和冲四）",
+    [FORBIDDEN_LONG_CHAIN]: "形成了超过五颗棋子的连续连线"
+};
+
 let game = {
     board: [],
     currentPlayer: BLACK,
     status: GAME_PLAYING,
+    forbiddenType: FORBIDDEN_NONE,
     lastMoveRow: -1,
     lastMoveCol: -1,
     moveCount: 0,
@@ -41,9 +61,28 @@ function initGame() {
     }
     game.currentPlayer = BLACK;
     game.status = GAME_PLAYING;
+    game.forbiddenType = FORBIDDEN_NONE;
     game.lastMoveRow = -1;
     game.lastMoveCol = -1;
     game.moveCount = 0;
+}
+
+function isPointEmpty(row, col) {
+    return row >= 0 && row < BOARD_SIZE && col >= 0 && col < BOARD_SIZE && game.board[row][col] === EMPTY;
+}
+
+function isPointOpponent(row, col, player) {
+    const opponent = (player === BLACK) ? WHITE : BLACK;
+    return row >= 0 && row < BOARD_SIZE && col >= 0 && col < BOARD_SIZE && game.board[row][col] === opponent;
+}
+
+function isPointValid(row, col) {
+    return row >= 0 && row < BOARD_SIZE && col >= 0 && col < BOARD_SIZE;
+}
+
+function isPointBlocked(row, col, player) {
+    if (!isPointValid(row, col)) return true;
+    return isPointOpponent(row, col, player);
 }
 
 function drawBoard() {
@@ -141,7 +180,7 @@ function countConsecutive(row, col, player, dx, dy) {
     let r = row + dx;
     let c = col + dy;
     
-    while (r >= 0 && r < BOARD_SIZE && c >= 0 && c < BOARD_SIZE && game.board[r][c] === player) {
+    while (isPointValid(r, c) && game.board[r][c] === player) {
         count++;
         r += dx;
         c += dy;
@@ -149,7 +188,7 @@ function countConsecutive(row, col, player, dx, dy) {
     
     r = row - dx;
     c = col - dy;
-    while (r >= 0 && r < BOARD_SIZE && c >= 0 && c < BOARD_SIZE && game.board[r][c] === player) {
+    while (isPointValid(r, c) && game.board[r][c] === player) {
         count++;
         r -= dx;
         c -= dy;
@@ -177,89 +216,294 @@ function checkPattern(row, col, player, dx, dy) {
     
     let r = row + dx;
     let c = col + dy;
-    while (r >= 0 && r < BOARD_SIZE && c >= 0 && c < BOARD_SIZE && game.board[r][c] === player) {
+    while (isPointValid(r, c) && game.board[r][c] === player) {
         count++;
         r += dx;
         c += dy;
     }
-    if (r >= 0 && r < BOARD_SIZE && c >= 0 && c < BOARD_SIZE && game.board[r][c] === EMPTY) {
+    if (isPointEmpty(r, c)) {
         openEnds++;
     }
     
     r = row - dx;
     c = col - dy;
-    while (r >= 0 && r < BOARD_SIZE && c >= 0 && c < BOARD_SIZE && game.board[r][c] === player) {
+    while (isPointValid(r, c) && game.board[r][c] === player) {
         count++;
         r -= dx;
         c -= dy;
     }
-    if (r >= 0 && r < BOARD_SIZE && c >= 0 && c < BOARD_SIZE && game.board[r][c] === EMPTY) {
+    if (isPointEmpty(r, c)) {
         openEnds++;
     }
     
     return { count, isOpen: openEnds === 2, isHalfOpen: openEnds === 1 };
 }
 
-function checkForbidden(row, col) {
-    if (game.currentPlayer !== BLACK) {
+function isLiveThreeDirection(row, col, player, dx, dy) {
+    let countForward = 0;
+    let countBackward = 0;
+    let r, c;
+    
+    r = row + dx;
+    c = col + dy;
+    while (isPointValid(r, c) && game.board[r][c] === player) {
+        countForward++;
+        r += dx;
+        c += dy;
+    }
+    const frontEmpty = isPointEmpty(r, c);
+    
+    r = row - dx;
+    c = col - dy;
+    while (isPointValid(r, c) && game.board[r][c] === player) {
+        countBackward++;
+        r -= dx;
+        c -= dy;
+    }
+    const backEmpty = isPointEmpty(r, c);
+    
+    const totalCount = countForward + countBackward + 1;
+    
+    if (totalCount !== 3) {
         return false;
+    }
+    
+    if (frontEmpty && backEmpty) {
+        return true;
+    }
+    
+    return false;
+}
+
+function isJumpLiveThreeDirection(row, col, player, dx, dy) {
+    let r1, c1, r2, c2;
+    
+    r1 = row + dx;
+    c1 = col + dy;
+    r2 = row + 2 * dx;
+    c2 = col + 2 * dy;
+    if (isPointValid(r2, c2) && 
+        game.board[r1][c1] === EMPTY && 
+        game.board[r2][c2] === player) {
+        
+        let r3 = r2 + dx;
+        let c3 = c2 + dy;
+        let rightExtend = 0;
+        while (isPointValid(r3, c3) && game.board[r3][c3] === player) {
+            rightExtend++;
+            r3 += dx;
+            c3 += dy;
+        }
+        
+        let r4 = row - dx;
+        let c4 = col - dy;
+        let leftExtend = 0;
+        while (isPointValid(r4, c4) && game.board[r4][c4] === player) {
+            leftExtend++;
+            r4 -= dx;
+            c4 -= dy;
+        }
+        
+        if (leftExtend > 0 || rightExtend > 0) {
+            return false;
+        }
+        
+        const leftEmpty = isPointEmpty(row - dx, col - dy);
+        const rightEmpty = isPointEmpty(r2 + dx, c2 + dy);
+        
+        if (leftEmpty && rightEmpty) {
+            return true;
+        }
+    }
+    
+    r1 = row - dx;
+    c1 = col - dy;
+    r2 = row - 2 * dx;
+    c2 = col - 2 * dy;
+    if (isPointValid(r2, c2) && 
+        game.board[r1][c1] === EMPTY && 
+        game.board[r2][c2] === player) {
+        
+        let r3 = r2 - dx;
+        let c3 = c2 - dy;
+        let leftExtend = 0;
+        while (isPointValid(r3, c3) && game.board[r3][c3] === player) {
+            leftExtend++;
+            r3 -= dx;
+            c3 -= dy;
+        }
+        
+        let r4 = row + dx;
+        let c4 = col + dy;
+        let rightExtend = 0;
+        while (isPointValid(r4, c4) && game.board[r4][c4] === player) {
+            rightExtend++;
+            r4 += dx;
+            c4 += dy;
+        }
+        
+        if (leftExtend > 0 || rightExtend > 0) {
+            return false;
+        }
+        
+        const leftEmpty = isPointEmpty(r2 - dx, c2 - dy);
+        const rightEmpty = isPointEmpty(row + dx, col + dy);
+        
+        if (leftEmpty && rightEmpty) {
+            return true;
+        }
+    }
+    
+    return false;
+}
+
+function countLiveThrees(row, col, player) {
+    let count = 0;
+    
+    for (let d = 0; d < 4; d++) {
+        const dx = directions[d][0];
+        const dy = directions[d][1];
+        
+        if (isLiveThreeDirection(row, col, player, dx, dy)) {
+            count++;
+            continue;
+        }
+        
+        if (isJumpLiveThreeDirection(row, col, player, dx, dy)) {
+            count++;
+        }
+    }
+    
+    return count;
+}
+
+function isFourDirection(row, col, player, dx, dy) {
+    let countForward = 0;
+    let countBackward = 0;
+    let r, c;
+    
+    r = row + dx;
+    c = col + dy;
+    while (isPointValid(r, c) && game.board[r][c] === player) {
+        countForward++;
+        r += dx;
+        c += dy;
+    }
+    const frontEmpty = isPointEmpty(r, c);
+    
+    r = row - dx;
+    c = col - dy;
+    while (isPointValid(r, c) && game.board[r][c] === player) {
+        countBackward++;
+        r -= dx;
+        c -= dy;
+    }
+    const backEmpty = isPointEmpty(r, c);
+    
+    const totalCount = countForward + countBackward + 1;
+    
+    if (totalCount === 4) {
+        if (frontEmpty || backEmpty) {
+            return true;
+        }
+    }
+    
+    if (totalCount === 3) {
+        let rJump, cJump;
+        
+        if (frontEmpty) {
+            rJump = row + (countForward + 1) * dx;
+            cJump = col + (countForward + 1) * dy;
+            if (isPointValid(rJump, cJump) && game.board[rJump][cJump] === player) {
+                rJump += dx;
+                cJump += dy;
+                if (isPointEmpty(rJump, cJump) || isPointBlocked(rJump, cJump, player) || !isPointValid(rJump, cJump)) {
+                    return true;
+                }
+            }
+        }
+        
+        if (backEmpty) {
+            rJump = row - (countBackward + 1) * dx;
+            cJump = col - (countBackward + 1) * dy;
+            if (isPointValid(rJump, cJump) && game.board[rJump][cJump] === player) {
+                rJump -= dx;
+                cJump -= dy;
+                if (isPointEmpty(rJump, cJump) || isPointBlocked(rJump, cJump, player) || !isPointValid(rJump, cJump)) {
+                    return true;
+                }
+            }
+        }
+    }
+    
+    return false;
+}
+
+function countFours(row, col, player) {
+    let count = 0;
+    
+    for (let d = 0; d < 4; d++) {
+        const dx = directions[d][0];
+        const dy = directions[d][1];
+        
+        if (isFourDirection(row, col, player, dx, dy)) {
+            count++;
+        }
+    }
+    
+    return count;
+}
+
+function checkLongChain(row, col, player) {
+    for (let d = 0; d < 4; d++) {
+        const count = countConsecutive(row, col, player, directions[d][0], directions[d][1]);
+        if (count > WIN_COUNT) {
+            return true;
+        }
+    }
+    return false;
+}
+
+function checkForbiddenDetail(row, col) {
+    if (game.currentPlayer !== BLACK) {
+        return FORBIDDEN_NONE;
     }
     
     game.board[row][col] = BLACK;
     
-    let forbidden = false;
+    let forbidden = FORBIDDEN_NONE;
     
-    for (let d = 0; d < 4; d++) {
-        const count = countConsecutive(row, col, BLACK, directions[d][0], directions[d][1]);
-        if (count > WIN_COUNT) {
-            forbidden = true;
-            break;
-        }
+    if (checkLongChain(row, col, BLACK)) {
+        forbidden = FORBIDDEN_LONG_CHAIN;
     }
     
-    let liveFourCount = 0;
-    for (let d = 0; d < 4; d++) {
-        const pattern = checkPattern(row, col, BLACK, directions[d][0], directions[d][1]);
-        if (pattern.count === 4 && pattern.isOpen) {
-            liveFourCount++;
-        } else if (pattern.count === 4 && pattern.isHalfOpen) {
-            liveFourCount++;
-        }
-    }
-    if (liveFourCount >= 2) {
-        forbidden = true;
+    const fours = countFours(row, col, BLACK);
+    if (fours >= 2) {
+        forbidden = FORBIDDEN_DOUBLE_FOUR;
     }
     
-    let liveThreeCount = 0;
-    for (let d = 0; d < 4; d++) {
-        const pattern = checkPattern(row, col, BLACK, directions[d][0], directions[d][1]);
-        if (pattern.count === 3 && pattern.isOpen) {
-            liveThreeCount++;
-        }
-    }
-    if (liveThreeCount >= 2) {
-        forbidden = true;
+    const threes = countLiveThrees(row, col, BLACK);
+    if (threes >= 2) {
+        forbidden = FORBIDDEN_DOUBLE_THREE;
     }
     
-    if (checkWin(row, col)) {
-        let isLongChain = false;
-        for (let d = 0; d < 4; d++) {
-            const count = countConsecutive(row, col, BLACK, directions[d][0], directions[d][1]);
-            if (count > WIN_COUNT) {
-                isLongChain = true;
-                break;
-            }
-        }
-        if (isLongChain) {
+    const hasWon = checkWin(row, col);
+    if (hasWon) {
+        const isLong = checkLongChain(row, col, BLACK);
+        if (isLong) {
             game.board[row][col] = EMPTY;
-            return true;
+            return FORBIDDEN_LONG_CHAIN;
         }
         game.board[row][col] = EMPTY;
-        return false;
+        return FORBIDDEN_NONE;
     }
     
     game.board[row][col] = EMPTY;
     return forbidden;
+}
+
+function checkForbidden(row, col) {
+    return checkForbiddenDetail(row, col) !== FORBIDDEN_NONE;
 }
 
 function isValidMove(row, col) {
@@ -280,8 +524,10 @@ function makeMove(row, col) {
         return false;
     }
     
-    if (game.currentPlayer === BLACK && checkForbidden(row, col)) {
-        showMessage('禁手！黑棋不能下在这里（三三、四四或长连禁手）');
+    const forbiddenType = checkForbiddenDetail(row, col);
+    if (forbiddenType !== FORBIDDEN_NONE) {
+        showDetailedMessage(forbiddenNames[forbiddenType], forbiddenDescriptions[forbiddenType]);
+        game.forbiddenType = forbiddenType;
         return false;
     }
     
@@ -308,6 +554,16 @@ function makeMove(row, col) {
     updatePlayerDisplay();
     
     return true;
+}
+
+function showDetailedMessage(title, description) {
+    const messageEl = document.getElementById('message');
+    messageEl.innerHTML = `<strong>${title}</strong><br><span style="font-size: 0.9em;">${description}</span>`;
+    messageEl.classList.add('show');
+    
+    setTimeout(() => {
+        messageEl.classList.remove('show');
+    }, 5000);
 }
 
 function hasNeighbor(row, col) {
@@ -355,6 +611,13 @@ function evaluatePosition(row, col, player) {
             } else if (pattern.isHalfOpen) {
                 score += 10;
             }
+        }
+        
+        if (isLiveThreeDirection(row, col, player, directions[d][0], directions[d][1])) {
+            score += 1000;
+        }
+        if (isJumpLiveThreeDirection(row, col, player, directions[d][0], directions[d][1])) {
+            score += 1000;
         }
     }
     
@@ -461,6 +724,13 @@ function updatePlayerDisplay() {
     
     playerDisplay.className = 'current-player ' + (game.currentPlayer === BLACK ? 'black' : 'white');
     playerText.textContent = '当前：' + (game.currentPlayer === BLACK ? '黑棋' : '白棋');
+    
+    const statusText = document.getElementById('statusText');
+    if (game.currentPlayer === BLACK) {
+        statusText.textContent = '点击棋盘交叉点落子（黑棋有禁手限制）';
+    } else {
+        statusText.textContent = '点击棋盘交叉点落子';
+    }
 }
 
 function showMessage(text) {
