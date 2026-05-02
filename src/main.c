@@ -33,6 +33,15 @@ int main() {
     int ai_player = WHITE;
     
     printf("=== 五子棋对战 ===\n");
+    printf("\n");
+    printf("黑棋禁手规则说明：\n");
+    printf("  1. 三三禁手：一着棋同时形成两个或更多活三\n");
+    printf("  2. 四四禁手：一着棋同时形成两个或更多四（活四或冲四）\n");
+    printf("  3. 长连禁手：形成超过五颗棋子的连续连线\n");
+    printf("\n");
+    printf("注意：如果黑棋落子同时形成五连和禁手（长连除外），则五连获胜，禁手无效。\n");
+    printf("      但长连禁手是例外，长连本身就是禁手，即使形成五连也无效。\n");
+    printf("\n");
     printf("选择你的棋子 (1: 黑棋, 2: 白棋): ");
     scanf("%d", &player_choice);
     
@@ -47,6 +56,9 @@ int main() {
     while (game.status == GAME_PLAYING) {
         print_board(&game);
         printf("当前玩家: %s\n", game.current_player == BLACK ? "黑棋(X)" : "白棋(O)");
+        if (game.current_player == BLACK) {
+            printf("提示：黑棋有禁手限制（三三、四四、长连）\n");
+        }
         
         if (game.current_player == player_choice) {
             int row, col;
@@ -55,8 +67,28 @@ int main() {
             
             if (!game_make_move(&game, row, col)) {
                 if (game.status == GAME_FORBIDDEN_MOVE) {
-                    printf("禁手！黑棋不能下在这里（三三、四四或长连禁手）。\n");
+                    printf("\n*** 禁手！黑棋不能下在这里 ***\n");
+                    printf("禁手类型: %s\n", game_get_forbidden_name(game.forbidden_type));
+                    
+                    switch (game.forbidden_type) {
+                        case FORBIDDEN_DOUBLE_THREE:
+                            printf("原因：一着棋同时形成两个或更多活三\n");
+                            printf("说明：活三是指可以发展成活四的三，包括连活三和跳活三\n");
+                            break;
+                        case FORBIDDEN_DOUBLE_FOUR:
+                            printf("原因：一着棋同时形成两个或更多四\n");
+                            printf("说明：四包括活四（两端空）和冲四（一端空或被阻挡）\n");
+                            break;
+                        case FORBIDDEN_LONG_CHAIN:
+                            printf("原因：形成了超过五颗棋子的连续连线\n");
+                            printf("说明：长连禁手是唯一即使形成五连也无效的禁手\n");
+                            break;
+                        default:
+                            break;
+                    }
+                    printf("******************************\n\n");
                     game.status = GAME_PLAYING;
+                    game.forbidden_type = FORBIDDEN_NONE;
                 } else {
                     printf("无效的位置！请重试。\n");
                 }
@@ -81,6 +113,10 @@ int main() {
             break;
         case GAME_DRAW:
             printf("平局！\n");
+            break;
+        case GAME_FORBIDDEN_MOVE:
+            printf("黑棋因禁手判负！\n");
+            printf("禁手类型: %s\n", game_get_forbidden_name(game.forbidden_type));
             break;
         default:
             break;
