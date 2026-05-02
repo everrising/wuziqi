@@ -74,6 +74,11 @@ static int is_point_valid(Game *game, int row, int col) {
     return row >= 0 && row < BOARD_SIZE && col >= 0 && col < BOARD_SIZE;
 }
 
+static int is_point_blocked(Game *game, int row, int col, int player) {
+    if (!is_point_valid(game, row, col)) return 1;
+    return is_point_opponent(game, row, col, player);
+}
+
 static int check_pattern(Game *game, int row, int col, int player, int dx, int dy, 
                          int *is_open, int *is_half_open) {
     int count = 1;
@@ -81,23 +86,23 @@ static int check_pattern(Game *game, int row, int col, int player, int dx, int d
     
     int r = row + dx;
     int c = col + dy;
-    while (r >= 0 && r < BOARD_SIZE && c >= 0 && c < BOARD_SIZE && game->board[r][c] == player) {
+    while (is_point_valid(game, r, c) && game->board[r][c] == player) {
         count++;
         r += dx;
         c += dy;
     }
-    if (r >= 0 && r < BOARD_SIZE && c >= 0 && c < BOARD_SIZE && game->board[r][c] == EMPTY) {
+    if (is_point_empty(game, r, c)) {
         open_ends++;
     }
     
     r = row - dx;
     c = col - dy;
-    while (r >= 0 && r < BOARD_SIZE && c >= 0 && c < BOARD_SIZE && game->board[r][c] == player) {
+    while (is_point_valid(game, r, c) && game->board[r][c] == player) {
         count++;
         r -= dx;
         c -= dy;
     }
-    if (r >= 0 && r < BOARD_SIZE && c >= 0 && c < BOARD_SIZE && game->board[r][c] == EMPTY) {
+    if (is_point_empty(game, r, c)) {
         open_ends++;
     }
     
@@ -106,7 +111,45 @@ static int check_pattern(Game *game, int row, int col, int player, int dx, int d
     return count;
 }
 
-static int check_jump_three(Game *game, int row, int col, int player, int dx, int dy) {
+static int is_live_three_direction(Game *game, int row, int col, int player, int dx, int dy) {
+    int count_forward = 0;
+    int count_backward = 0;
+    int r, c;
+    
+    r = row + dx;
+    c = col + dy;
+    while (is_point_valid(game, r, c) && game->board[r][c] == player) {
+        count_forward++;
+        r += dx;
+        c += dy;
+    }
+    int front_empty = is_point_empty(game, r, c);
+    int front_blocked = is_point_blocked(game, r, c, player);
+    
+    r = row - dx;
+    c = col - dy;
+    while (is_point_valid(game, r, c) && game->board[r][c] == player) {
+        count_backward++;
+        r -= dx;
+        c -= dy;
+    }
+    int back_empty = is_point_empty(game, r, c);
+    int back_blocked = is_point_blocked(game, r, c, player);
+    
+    int total_count = count_forward + count_backward + 1;
+    
+    if (total_count != 3) {
+        return 0;
+    }
+    
+    if (front_empty && back_empty) {
+        return 1;
+    }
+    
+    return 0;
+}
+
+static int is_jump_live_three_direction(Game *game, int row, int col, int player, int dx, int dy) {
     int r1, c1, r2, c2;
     
     r1 = row + dx;
@@ -116,35 +159,34 @@ static int check_jump_three(Game *game, int row, int col, int player, int dx, in
     if (is_point_valid(game, r2, c2) && 
         game->board[r1][c1] == EMPTY && 
         game->board[r2][c2] == player) {
-        int left_empty = is_point_empty(game, row - dx, col - dy);
-        int right_empty = 0;
-        int rr = r2 + dx;
-        int cc = c2 + dy;
-        if (is_point_valid(game, rr, cc)) {
-            if (game->board[rr][cc] == player) {
-                return 0;
-            }
-            right_empty = is_point_empty(game, rr, cc);
+        
+        int r3 = r2 + dx;
+        int c3 = c2 + dy;
+        int right_extend = 0;
+        while (is_point_valid(game, r3, c3) && game->board[r3][c3] == player) {
+            right_extend++;
+            r3 += dx;
+            c3 += dy;
         }
+        
+        int r4 = row - dx;
+        int c4 = col - dy;
+        int left_extend = 0;
+        while (is_point_valid(game, r4, c4) && game->board[r4][c4] == player) {
+            left_extend++;
+            r4 -= dx;
+            c4 -= dy;
+        }
+        
+        if (left_extend > 0 || right_extend > 0) {
+            return 0;
+        }
+        
+        int left_empty = is_point_empty(game, row - dx, col - dy);
+        int right_empty = is_point_empty(game, r2 + dx, c2 + dy);
+        
         if (left_empty && right_empty) {
-            int total_count = 3;
-            int lr = row - dx;
-            int lc = col - dy;
-            while (is_point_valid(game, lr, lc) && game->board[lr][lc] == player) {
-                total_count++;
-                lr -= dx;
-                lc -= dy;
-            }
-            rr = r2 + dx;
-            cc = c2 + dy;
-            while (is_point_valid(game, rr, cc) && game->board[rr][cc] == player) {
-                total_count++;
-                rr += dx;
-                cc += dy;
-            }
-            if (total_count == 3) {
-                return 1;
-            }
+            return 1;
         }
     }
     
@@ -155,71 +197,35 @@ static int check_jump_three(Game *game, int row, int col, int player, int dx, in
     if (is_point_valid(game, r2, c2) && 
         game->board[r1][c1] == EMPTY && 
         game->board[r2][c2] == player) {
+        
+        int r3 = r2 - dx;
+        int c3 = c2 - dy;
+        int left_extend = 0;
+        while (is_point_valid(game, r3, c3) && game->board[r3][c3] == player) {
+            left_extend++;
+            r3 -= dx;
+            c3 -= dy;
+        }
+        
+        int r4 = row + dx;
+        int c4 = col + dy;
+        int right_extend = 0;
+        while (is_point_valid(game, r4, c4) && game->board[r4][c4] == player) {
+            right_extend++;
+            r4 += dx;
+            c4 += dy;
+        }
+        
+        if (left_extend > 0 || right_extend > 0) {
+            return 0;
+        }
+        
+        int left_empty = is_point_empty(game, r2 - dx, c2 - dy);
         int right_empty = is_point_empty(game, row + dx, col + dy);
-        int left_empty = 0;
-        int lr = r2 - dx;
-        int lc = c2 - dy;
-        if (is_point_valid(game, lr, lc)) {
-            if (game->board[lr][lc] == player) {
-                return 0;
-            }
-            left_empty = is_point_empty(game, lr, lc);
-        }
+        
         if (left_empty && right_empty) {
-            int total_count = 3;
-            int rr = row + dx;
-            int cc = col + dy;
-            while (is_point_valid(game, rr, cc) && game->board[rr][cc] == player) {
-                total_count++;
-                rr += dx;
-                cc += dy;
-            }
-            lr = r2 - dx;
-            lc = c2 - dy;
-            while (is_point_valid(game, lr, lc) && game->board[lr][lc] == player) {
-                total_count++;
-                lr -= dx;
-                lc -= dy;
-            }
-            if (total_count == 3) {
-                return 1;
-            }
-        }
-    }
-    
-    return 0;
-}
-
-static int is_live_three(Game *game, int row, int col, int player, int dx, int dy) {
-    int is_open, is_half_open;
-    int consecutive = check_pattern(game, row, col, player, directions[dx][0], directions[dx][1], &is_open, &is_half_open);
-    
-    if (consecutive == 3 && is_open) {
-        int r1 = row + directions[dx][0];
-        int c1 = col + directions[dx][1];
-        int count_forward = 1;
-        while (is_point_valid(game, r1, c1) && game->board[r1][c1] == player) {
-            count_forward++;
-            r1 += directions[dx][0];
-            c1 += directions[dx][1];
-        }
-        
-        int r2 = row - directions[dx][0];
-        int c2 = col - directions[dx][1];
-        int count_backward = 1;
-        while (is_point_valid(game, r2, c2) && game->board[r2][c2] == player) {
-            count_backward++;
-            r2 -= directions[dx][0];
-            c2 -= directions[dx][1];
-        }
-        
-        if (count_forward <= 3 && count_backward <= 3 && consecutive == 3) {
             return 1;
         }
-    }
-    
-    if (check_jump_three(game, row, col, player, directions[dx][0], directions[dx][1])) {
-        return 1;
     }
     
     return 0;
@@ -227,72 +233,77 @@ static int is_live_three(Game *game, int row, int col, int player, int dx, int d
 
 static int count_live_threes(Game *game, int row, int col, int player) {
     int count = 0;
+    
     for (int d = 0; d < 4; d++) {
-        if (is_live_three(game, row, col, player, d, 0)) {
+        int dx = directions[d][0];
+        int dy = directions[d][1];
+        
+        if (is_live_three_direction(game, row, col, player, dx, dy)) {
+            count++;
+            continue;
+        }
+        
+        if (is_jump_live_three_direction(game, row, col, player, dx, dy)) {
             count++;
         }
     }
+    
     return count;
 }
 
-static int is_open_four(Game *game, int row, int col, int player, int dx, int dy) {
-    int is_open, is_half_open;
-    int consecutive = check_pattern(game, row, col, player, dx, dy, &is_open, &is_half_open);
+static int is_four_direction(Game *game, int row, int col, int player, int dx, int dy) {
+    int count_forward = 0;
+    int count_backward = 0;
+    int r, c;
     
-    if (consecutive == 4 && is_open) {
-        return 1;
+    r = row + dx;
+    c = col + dy;
+    while (is_point_valid(game, r, c) && game->board[r][c] == player) {
+        count_forward++;
+        r += dx;
+        c += dy;
     }
-    return 0;
-}
-
-static int is_four(Game *game, int row, int col, int player, int dx, int dy) {
-    int is_open, is_half_open;
-    int consecutive = check_pattern(game, row, col, player, dx, dy, &is_open, &is_half_open);
+    int front_empty = is_point_empty(game, r, c);
     
-    if (consecutive == 4 && (is_open || is_half_open)) {
-        return 1;
+    r = row - dx;
+    c = col - dy;
+    while (is_point_valid(game, r, c) && game->board[r][c] == player) {
+        count_backward++;
+        r -= dx;
+        c -= dy;
     }
+    int back_empty = is_point_empty(game, r, c);
     
-    if (consecutive == 3) {
-        int r = row + dx;
-        int c = col + dy;
-        while (is_point_valid(game, r, c) && game->board[r][c] == player) {
-            r += dx;
-            c += dy;
+    int total_count = count_forward + count_backward + 1;
+    
+    if (total_count == 4) {
+        if (front_empty || back_empty) {
+            return 1;
         }
-        if (is_point_empty(game, r, c)) {
-            r += dx;
-            c += dy;
-            if (is_point_valid(game, r, c) && game->board[r][c] == player) {
-                r = row - dx;
-                c = col - dy;
-                while (is_point_valid(game, r, c) && game->board[r][c] == player) {
-                    r -= dx;
-                    c -= dy;
-                }
-                if (is_point_empty(game, r, c) || is_point_opponent(game, r, c, player) || !is_point_valid(game, r, c)) {
+    }
+    
+    if (total_count == 3) {
+        int r_jump, c_jump;
+        
+        if (front_empty) {
+            r_jump = row + (count_forward + 1) * dx;
+            c_jump = col + (count_forward + 1) * dy;
+            if (is_point_valid(game, r_jump, c_jump) && game->board[r_jump][c_jump] == player) {
+                r_jump += dx;
+                c_jump += dy;
+                if (is_point_empty(game, r_jump, c_jump) || is_point_blocked(game, r_jump, c_jump, player) || !is_point_valid(game, r_jump, c_jump)) {
                     return 1;
                 }
             }
         }
         
-        r = row - dx;
-        c = col - dy;
-        while (is_point_valid(game, r, c) && game->board[r][c] == player) {
-            r -= dx;
-            c -= dy;
-        }
-        if (is_point_empty(game, r, c)) {
-            r -= dx;
-            c -= dy;
-            if (is_point_valid(game, r, c) && game->board[r][c] == player) {
-                r = row + dx;
-                c = col + dy;
-                while (is_point_valid(game, r, c) && game->board[r][c] == player) {
-                    r += dx;
-                    c += dy;
-                }
-                if (is_point_empty(game, r, c) || is_point_opponent(game, r, c, player) || !is_point_valid(game, r, c)) {
+        if (back_empty) {
+            r_jump = row - (count_backward + 1) * dx;
+            c_jump = col - (count_backward + 1) * dy;
+            if (is_point_valid(game, r_jump, c_jump) && game->board[r_jump][c_jump] == player) {
+                r_jump -= dx;
+                c_jump -= dy;
+                if (is_point_empty(game, r_jump, c_jump) || is_point_blocked(game, r_jump, c_jump, player) || !is_point_valid(game, r_jump, c_jump)) {
                     return 1;
                 }
             }
@@ -304,21 +315,16 @@ static int is_four(Game *game, int row, int col, int player, int dx, int dy) {
 
 static int count_fours(Game *game, int row, int col, int player) {
     int count = 0;
+    
     for (int d = 0; d < 4; d++) {
-        if (is_four(game, row, col, player, directions[d][0], directions[d][1])) {
+        int dx = directions[d][0];
+        int dy = directions[d][1];
+        
+        if (is_four_direction(game, row, col, player, dx, dy)) {
             count++;
         }
     }
-    return count;
-}
-
-static int count_open_fours(Game *game, int row, int col, int player) {
-    int count = 0;
-    for (int d = 0; d < 4; d++) {
-        if (is_open_four(game, row, col, player, directions[d][0], directions[d][1])) {
-            count++;
-        }
-    }
+    
     return count;
 }
 
@@ -357,7 +363,8 @@ ForbiddenType game_check_forbidden_detail(Game *game, int row, int col) {
     
     GameStatus win_status = game_check_win(game, row, col);
     if (win_status == GAME_BLACK_WIN) {
-        if (check_long_chain(game, row, col, BLACK)) {
+        int is_long = check_long_chain(game, row, col, BLACK);
+        if (is_long) {
             game->board[row][col] = EMPTY;
             return FORBIDDEN_LONG_CHAIN;
         }
@@ -451,7 +458,10 @@ static int evaluate_position(Game *game, int row, int col, int player) {
             }
         }
         
-        if (is_live_three(game, row, col, player, d, 0)) {
+        if (is_live_three_direction(game, row, col, player, directions[d][0], directions[d][1])) {
+            score += 1000;
+        }
+        if (is_jump_live_three_direction(game, row, col, player, directions[d][0], directions[d][1])) {
             score += 1000;
         }
     }

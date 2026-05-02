@@ -80,6 +80,11 @@ function isPointValid(row, col) {
     return row >= 0 && row < BOARD_SIZE && col >= 0 && col < BOARD_SIZE;
 }
 
+function isPointBlocked(row, col, player) {
+    if (!isPointValid(row, col)) return true;
+    return isPointOpponent(row, col, player);
+}
+
 function drawBoard() {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     
@@ -175,7 +180,7 @@ function countConsecutive(row, col, player, dx, dy) {
     let r = row + dx;
     let c = col + dy;
     
-    while (r >= 0 && r < BOARD_SIZE && c >= 0 && c < BOARD_SIZE && game.board[r][c] === player) {
+    while (isPointValid(r, c) && game.board[r][c] === player) {
         count++;
         r += dx;
         c += dy;
@@ -183,7 +188,7 @@ function countConsecutive(row, col, player, dx, dy) {
     
     r = row - dx;
     c = col - dy;
-    while (r >= 0 && r < BOARD_SIZE && c >= 0 && c < BOARD_SIZE && game.board[r][c] === player) {
+    while (isPointValid(r, c) && game.board[r][c] === player) {
         count++;
         r -= dx;
         c -= dy;
@@ -234,7 +239,43 @@ function checkPattern(row, col, player, dx, dy) {
     return { count, isOpen: openEnds === 2, isHalfOpen: openEnds === 1 };
 }
 
-function checkJumpThree(row, col, player, dx, dy) {
+function isLiveThreeDirection(row, col, player, dx, dy) {
+    let countForward = 0;
+    let countBackward = 0;
+    let r, c;
+    
+    r = row + dx;
+    c = col + dy;
+    while (isPointValid(r, c) && game.board[r][c] === player) {
+        countForward++;
+        r += dx;
+        c += dy;
+    }
+    const frontEmpty = isPointEmpty(r, c);
+    
+    r = row - dx;
+    c = col - dy;
+    while (isPointValid(r, c) && game.board[r][c] === player) {
+        countBackward++;
+        r -= dx;
+        c -= dy;
+    }
+    const backEmpty = isPointEmpty(r, c);
+    
+    const totalCount = countForward + countBackward + 1;
+    
+    if (totalCount !== 3) {
+        return false;
+    }
+    
+    if (frontEmpty && backEmpty) {
+        return true;
+    }
+    
+    return false;
+}
+
+function isJumpLiveThreeDirection(row, col, player, dx, dy) {
     let r1, c1, r2, c2;
     
     r1 = row + dx;
@@ -244,35 +285,34 @@ function checkJumpThree(row, col, player, dx, dy) {
     if (isPointValid(r2, c2) && 
         game.board[r1][c1] === EMPTY && 
         game.board[r2][c2] === player) {
-        let leftEmpty = isPointEmpty(row - dx, col - dy);
-        let rightEmpty = false;
-        let rr = r2 + dx;
-        let cc = c2 + dy;
-        if (isPointValid(rr, cc)) {
-            if (game.board[rr][cc] === player) {
-                return false;
-            }
-            rightEmpty = isPointEmpty(rr, cc);
+        
+        let r3 = r2 + dx;
+        let c3 = c2 + dy;
+        let rightExtend = 0;
+        while (isPointValid(r3, c3) && game.board[r3][c3] === player) {
+            rightExtend++;
+            r3 += dx;
+            c3 += dy;
         }
+        
+        let r4 = row - dx;
+        let c4 = col - dy;
+        let leftExtend = 0;
+        while (isPointValid(r4, c4) && game.board[r4][c4] === player) {
+            leftExtend++;
+            r4 -= dx;
+            c4 -= dy;
+        }
+        
+        if (leftExtend > 0 || rightExtend > 0) {
+            return false;
+        }
+        
+        const leftEmpty = isPointEmpty(row - dx, col - dy);
+        const rightEmpty = isPointEmpty(r2 + dx, c2 + dy);
+        
         if (leftEmpty && rightEmpty) {
-            let totalCount = 3;
-            let lr = row - dx;
-            let lc = col - dy;
-            while (isPointValid(lr, lc) && game.board[lr][lc] === player) {
-                totalCount++;
-                lr -= dx;
-                lc -= dy;
-            }
-            rr = r2 + dx;
-            cc = c2 + dy;
-            while (isPointValid(rr, cc) && game.board[rr][cc] === player) {
-                totalCount++;
-                rr += dx;
-                cc += dy;
-            }
-            if (totalCount === 3) {
-                return true;
-            }
+            return true;
         }
     }
     
@@ -283,76 +323,35 @@ function checkJumpThree(row, col, player, dx, dy) {
     if (isPointValid(r2, c2) && 
         game.board[r1][c1] === EMPTY && 
         game.board[r2][c2] === player) {
-        let rightEmpty = isPointEmpty(row + dx, col + dy);
-        let leftEmpty = false;
-        let lr = r2 - dx;
-        let lc = c2 - dy;
-        if (isPointValid(lr, lc)) {
-            if (game.board[lr][lc] === player) {
-                return false;
-            }
-            leftEmpty = isPointEmpty(lr, lc);
+        
+        let r3 = r2 - dx;
+        let c3 = c2 - dy;
+        let leftExtend = 0;
+        while (isPointValid(r3, c3) && game.board[r3][c3] === player) {
+            leftExtend++;
+            r3 -= dx;
+            c3 -= dy;
         }
+        
+        let r4 = row + dx;
+        let c4 = col + dy;
+        let rightExtend = 0;
+        while (isPointValid(r4, c4) && game.board[r4][c4] === player) {
+            rightExtend++;
+            r4 += dx;
+            c4 += dy;
+        }
+        
+        if (leftExtend > 0 || rightExtend > 0) {
+            return false;
+        }
+        
+        const leftEmpty = isPointEmpty(r2 - dx, c2 - dy);
+        const rightEmpty = isPointEmpty(row + dx, col + dy);
+        
         if (leftEmpty && rightEmpty) {
-            let totalCount = 3;
-            let rr = row + dx;
-            let cc = col + dy;
-            while (isPointValid(rr, cc) && game.board[rr][cc] === player) {
-                totalCount++;
-                rr += dx;
-                cc += dy;
-            }
-            lr = r2 - dx;
-            lc = c2 - dy;
-            while (isPointValid(lr, lc) && game.board[lr][lc] === player) {
-                totalCount++;
-                lr -= dx;
-                lc -= dy;
-            }
-            if (totalCount === 3) {
-                return true;
-            }
-        }
-    }
-    
-    return false;
-}
-
-function isLiveThree(row, col, player, directionIndex) {
-    const dx = directions[directionIndex][0];
-    const dy = directions[directionIndex][1];
-    
-    let isOpen, isHalfOpen;
-    const pattern = checkPattern(row, col, player, dx, dy);
-    isOpen = pattern.isOpen;
-    isHalfOpen = pattern.isHalfOpen;
-    
-    if (pattern.count === 3 && isOpen) {
-        let r1 = row + dx;
-        let c1 = col + dy;
-        let countForward = 1;
-        while (isPointValid(r1, c1) && game.board[r1][c1] === player) {
-            countForward++;
-            r1 += dx;
-            c1 += dy;
-        }
-        
-        let r2 = row - dx;
-        let c2 = col - dy;
-        let countBackward = 1;
-        while (isPointValid(r2, c2) && game.board[r2][c2] === player) {
-            countBackward++;
-            r2 -= dx;
-            c2 -= dy;
-        }
-        
-        if (countForward <= 3 && countBackward <= 3 && pattern.count === 3) {
             return true;
         }
-    }
-    
-    if (checkJumpThree(row, col, player, dx, dy)) {
-        return true;
     }
     
     return false;
@@ -360,70 +359,77 @@ function isLiveThree(row, col, player, directionIndex) {
 
 function countLiveThrees(row, col, player) {
     let count = 0;
+    
     for (let d = 0; d < 4; d++) {
-        if (isLiveThree(row, col, player, d)) {
+        const dx = directions[d][0];
+        const dy = directions[d][1];
+        
+        if (isLiveThreeDirection(row, col, player, dx, dy)) {
+            count++;
+            continue;
+        }
+        
+        if (isJumpLiveThreeDirection(row, col, player, dx, dy)) {
             count++;
         }
     }
+    
     return count;
 }
 
-function isOpenFour(row, col, player, dx, dy) {
-    const pattern = checkPattern(row, col, player, dx, dy);
+function isFourDirection(row, col, player, dx, dy) {
+    let countForward = 0;
+    let countBackward = 0;
+    let r, c;
     
-    if (pattern.count === 4 && pattern.isOpen) {
-        return true;
+    r = row + dx;
+    c = col + dy;
+    while (isPointValid(r, c) && game.board[r][c] === player) {
+        countForward++;
+        r += dx;
+        c += dy;
     }
-    return false;
-}
-
-function isFour(row, col, player, dx, dy) {
-    const pattern = checkPattern(row, col, player, dx, dy);
+    const frontEmpty = isPointEmpty(r, c);
     
-    if (pattern.count === 4 && (pattern.isOpen || pattern.isHalfOpen)) {
-        return true;
+    r = row - dx;
+    c = col - dy;
+    while (isPointValid(r, c) && game.board[r][c] === player) {
+        countBackward++;
+        r -= dx;
+        c -= dy;
     }
+    const backEmpty = isPointEmpty(r, c);
     
-    if (pattern.count === 3) {
-        let r = row + dx;
-        let c = col + dy;
-        while (isPointValid(r, c) && game.board[r][c] === player) {
-            r += dx;
-            c += dy;
+    const totalCount = countForward + countBackward + 1;
+    
+    if (totalCount === 4) {
+        if (frontEmpty || backEmpty) {
+            return true;
         }
-        if (isPointEmpty(r, c)) {
-            r += dx;
-            c += dy;
-            if (isPointValid(r, c) && game.board[r][c] === player) {
-                r = row - dx;
-                c = col - dy;
-                while (isPointValid(r, c) && game.board[r][c] === player) {
-                    r -= dx;
-                    c -= dy;
-                }
-                if (isPointEmpty(r, c) || isPointOpponent(r, c, player) || !isPointValid(r, c)) {
+    }
+    
+    if (totalCount === 3) {
+        let rJump, cJump;
+        
+        if (frontEmpty) {
+            rJump = row + (countForward + 1) * dx;
+            cJump = col + (countForward + 1) * dy;
+            if (isPointValid(rJump, cJump) && game.board[rJump][cJump] === player) {
+                rJump += dx;
+                cJump += dy;
+                if (isPointEmpty(rJump, cJump) || isPointBlocked(rJump, cJump, player) || !isPointValid(rJump, cJump)) {
                     return true;
                 }
             }
         }
         
-        r = row - dx;
-        c = col - dy;
-        while (isPointValid(r, c) && game.board[r][c] === player) {
-            r -= dx;
-            c -= dy;
-        }
-        if (isPointEmpty(r, c)) {
-            r -= dx;
-            c -= dy;
-            if (isPointValid(r, c) && game.board[r][c] === player) {
-                r = row + dx;
-                c = col + dy;
-                while (isPointValid(r, c) && game.board[r][c] === player) {
-                    r += dx;
-                    c += dy;
-                }
-                if (isPointEmpty(r, c) || isPointOpponent(r, c, player) || !isPointValid(r, c)) {
+        if (backEmpty) {
+            rJump = row - (countBackward + 1) * dx;
+            cJump = col - (countBackward + 1) * dy;
+            if (isPointValid(rJump, cJump) && game.board[rJump][cJump] === player) {
+                rJump -= dx;
+                cJump -= dy;
+                if (isPointEmpty(rJump, cJump) || isPointBlocked(rJump, cJump, player) || !isPointValid(rJump, cJump)) {
                     return true;
                 }
             }
@@ -435,21 +441,16 @@ function isFour(row, col, player, dx, dy) {
 
 function countFours(row, col, player) {
     let count = 0;
+    
     for (let d = 0; d < 4; d++) {
-        if (isFour(row, col, player, directions[d][0], directions[d][1])) {
+        const dx = directions[d][0];
+        const dy = directions[d][1];
+        
+        if (isFourDirection(row, col, player, dx, dy)) {
             count++;
         }
     }
-    return count;
-}
-
-function countOpenFours(row, col, player) {
-    let count = 0;
-    for (let d = 0; d < 4; d++) {
-        if (isOpenFour(row, col, player, directions[d][0], directions[d][1])) {
-            count++;
-        }
-    }
+    
     return count;
 }
 
@@ -525,7 +526,6 @@ function makeMove(row, col) {
     
     const forbiddenType = checkForbiddenDetail(row, col);
     if (forbiddenType !== FORBIDDEN_NONE) {
-        const message = `禁手！${forbiddenNames[forbiddenType]}\n${forbiddenDescriptions[forbiddenType]}`;
         showDetailedMessage(forbiddenNames[forbiddenType], forbiddenDescriptions[forbiddenType]);
         game.forbiddenType = forbiddenType;
         return false;
@@ -613,7 +613,10 @@ function evaluatePosition(row, col, player) {
             }
         }
         
-        if (isLiveThree(row, col, player, d)) {
+        if (isLiveThreeDirection(row, col, player, directions[d][0], directions[d][1])) {
+            score += 1000;
+        }
+        if (isJumpLiveThreeDirection(row, col, player, directions[d][0], directions[d][1])) {
             score += 1000;
         }
     }
