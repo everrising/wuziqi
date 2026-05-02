@@ -51,9 +51,20 @@ int main() {
     printf("\n");
     
     printf("=== 难度选择 ===\n");
-    printf("  1. 简单：基础评估 + 随机因素，适合新手\n");
-    printf("  2. 中等：基于位置评估选择最优落子\n");
-    printf("  3. 困难：极小极大搜索 + Alpha-Beta剪枝，有一定思考能力\n");
+    printf("  1. 简单：\n");
+    printf("     - 技术：随机落子为主，偶尔防守\n");
+    printf("     - 特点：经常会错过直接获胜的机会\n");
+    printf("     - 适合：新手练习\n");
+    printf("\n");
+    printf("  2. 中等：\n");
+    printf("     - 技术：位置评估 + 模式识别\n");
+    printf("     - 特点：不会错过直接获胜和防守机会\n");
+    printf("     - 适合：有一定基础的玩家\n");
+    printf("\n");
+    printf("  3. 困难：\n");
+    printf("     - 技术：极小极大搜索 + Alpha-Beta剪枝\n");
+    printf("     - 特点：会前瞻思考2-3步，有一定策略性\n");
+    printf("     - 适合：追求挑战的玩家\n");
     printf("\n");
     printf("选择难度 (1-3, 默认2): ");
     scanf("%d", &difficulty_choice);

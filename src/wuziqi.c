@@ -99,111 +99,6 @@ static int is_point_blocked(Game *game, int row, int col, int player) {
     return is_point_opponent(game, row, col, player);
 }
 
-typedef enum {
-    PATTERN_EMPTY = 0,
-    PATTERN_BLOCKED_THREE = 1,
-    PATTERN_LIVE_THREE = 2,
-    PATTERN_BLOCKED_FOUR = 3,
-    PATTERN_LIVE_FOUR = 4,
-    PATTERN_FIVE = 5
-} PatternType;
-
-static int analyze_line(Game *game, int row, int col, int player, int dx, int dy, 
-                        PatternType *pattern_type, int *total_stones) {
-    int stones[9] = {0};
-    int center = 4;
-    
-    for (int i = -4; i <= 4; i++) {
-        int r = row + i * dx;
-        int c = col + i * dy;
-        if (is_point_valid(game, r, c)) {
-            stones[center + i] = game->board[r][c];
-        } else {
-            stones[center + i] = -1;
-        }
-    }
-    
-    stones[center] = player;
-    
-    int count = 1;
-    int left_blocked = 0, right_blocked = 0;
-    int left_empty = 0, right_empty = 0;
-    
-    int i = center - 1;
-    while (i >= 0 && stones[i] == player) {
-        count++;
-        i--;
-    }
-    if (i >= 0) {
-        if (stones[i] == EMPTY) {
-            left_empty = 1;
-        } else {
-            left_blocked = 1;
-        }
-    } else {
-        left_blocked = 1;
-    }
-    
-    i = center + 1;
-    while (i < 9 && stones[i] == player) {
-        count++;
-        i++;
-    }
-    if (i < 9) {
-        if (stones[i] == EMPTY) {
-            right_empty = 1;
-        } else {
-            right_blocked = 1;
-        }
-    } else {
-        right_blocked = 1;
-    }
-    
-    *total_stones = count;
-    
-    if (count >= 5) {
-        *pattern_type = PATTERN_FIVE;
-        return 1;
-    }
-    
-    if (count == 4) {
-        if (!left_blocked && !right_blocked) {
-            *pattern_type = PATTERN_LIVE_FOUR;
-        } else if (left_empty || right_empty) {
-            *pattern_type = PATTERN_BLOCKED_FOUR;
-        } else {
-            *pattern_type = PATTERN_EMPTY;
-        }
-        return 1;
-    }
-    
-    if (count == 3) {
-        if (!left_blocked && !right_blocked) {
-            int can_form_four = 0;
-            int left2 = center - 4;
-            int right2 = center + 4;
-            if (is_point_valid(game, row - 4 * dx, col - 4 * dy)) {
-                if (is_point_empty(game, row - 4 * dx, col - 4 * dy)) {
-                    can_form_four = 1;
-                }
-            }
-            if (is_point_valid(game, row + 4 * dx, col + 4 * dy)) {
-                if (is_point_empty(game, row + 4 * dx, col + 4 * dy)) {
-                    can_form_four = 1;
-                }
-            }
-            *pattern_type = PATTERN_LIVE_THREE;
-        } else if (left_empty || right_empty) {
-            *pattern_type = PATTERN_BLOCKED_THREE;
-        } else {
-            *pattern_type = PATTERN_EMPTY;
-        }
-        return 1;
-    }
-    
-    return 0;
-}
-
 static int is_jump_live_three(Game *game, int row, int col, int player, int dx, int dy) {
     int r, c;
     int opponent = (player == BLACK) ? WHITE : BLACK;
@@ -665,8 +560,108 @@ static int has_neighbor(Game *game, int row, int col) {
     return 0;
 }
 
+static int get_available_moves(Game *game, int player, int moves[BOARD_SIZE * BOARD_SIZE][2]) {
+    int count = 0;
+    
+    for (int row = 0; row < BOARD_SIZE; row++) {
+        for (int col = 0; col < BOARD_SIZE; col++) {
+            if (game->board[row][col] != EMPTY) continue;
+            if (!has_neighbor(game, row, col)) continue;
+            
+            if (player == BLACK && game_check_forbidden(game, row, col)) {
+                continue;
+            }
+            
+            moves[count][0] = row;
+            moves[count][1] = col;
+            count++;
+        }
+    }
+    
+    return count;
+}
+
+static int check_immediate_win(Game *game, int player, int *out_row, int *out_col) {
+    int moves[BOARD_SIZE * BOARD_SIZE][2];
+    int move_count = get_available_moves(game, player, moves);
+    
+    for (int i = 0; i < move_count; i++) {
+        int row = moves[i][0];
+        int col = moves[i][1];
+        
+        game->board[row][col] = player;
+        GameStatus win = game_check_win(game, row, col);
+        game->board[row][col] = EMPTY;
+        
+        if (win != GAME_PLAYING) {
+            *out_row = row;
+            *out_col = col;
+            return 1;
+        }
+    }
+    
+    return 0;
+}
+
+static int check_blocked_four(Game *game, int player, int dx, int dy) {
+    int count_forward = 0;
+    int count_backward = 0;
+    int r, c;
+    
+    r = player + dx;
+    c = player + dy;
+    return 0;
+}
+
+static int check_four_attack(Game *game, int player, int *out_row, int *out_col) {
+    int moves[BOARD_SIZE * BOARD_SIZE][2];
+    int move_count = get_available_moves(game, player, moves);
+    
+    for (int i = 0; i < move_count; i++) {
+        int row = moves[i][0];
+        int col = moves[i][1];
+        
+        game->board[row][col] = player;
+        for (int d = 0; d < 4; d++) {
+            int dx = directions[d][0];
+            int dy = directions[d][1];
+            int count = 1;
+            int r, c;
+            
+            r = row + dx;
+            c = col + dy;
+            while (is_point_valid(game, r, c) && game->board[r][c] == player) {
+                count++;
+                r += dx;
+                c += dy;
+            }
+            int front_empty = is_point_empty(game, r, c);
+            
+            r = row - dx;
+            c = col - dy;
+            while (is_point_valid(game, r, c) && game->board[r][c] == player) {
+                count++;
+                r -= dx;
+                c -= dy;
+            }
+            int back_empty = is_point_empty(game, r, c);
+            
+            if (count == 4 && (front_empty || back_empty)) {
+                game->board[row][col] = EMPTY;
+                *out_row = row;
+                *out_col = col;
+                return 1;
+            }
+        }
+        game->board[row][col] = EMPTY;
+    }
+    
+    return 0;
+}
+
 int game_ai_move_easy(Game *game, int *out_row, int *out_col) {
     int ai_player = game->current_player;
+    int opponent = (ai_player == BLACK) ? WHITE : BLACK;
     
     if (game->move_count == 0) {
         *out_row = BOARD_SIZE / 2;
@@ -674,28 +669,52 @@ int game_ai_move_easy(Game *game, int *out_row, int *out_col) {
         return 1;
     }
     
-    int candidates[BOARD_SIZE * BOARD_SIZE][2];
-    int candidate_count = 0;
-    
-    for (int row = 0; row < BOARD_SIZE; row++) {
-        for (int col = 0; col < BOARD_SIZE; col++) {
-            if (game->board[row][col] != EMPTY) continue;
-            if (!has_neighbor(game, row, col)) continue;
-            
-            if (ai_player == BLACK && game_check_forbidden(game, row, col)) {
-                continue;
-            }
-            
-            candidates[candidate_count][0] = row;
-            candidates[candidate_count][1] = col;
-            candidate_count++;
+    int win_row, win_col;
+    if (check_immediate_win(game, ai_player, &win_row, &win_col)) {
+        if (rand() % 10 < 7) {
+            *out_row = win_row;
+            *out_col = win_col;
+            return 1;
         }
     }
     
-    if (candidate_count == 0) {
+    int defend_row, defend_col;
+    if (check_immediate_win(game, opponent, &defend_row, &defend_col)) {
+        if (rand() % 10 < 6) {
+            *out_row = defend_row;
+            *out_col = defend_col;
+            return 1;
+        }
+    }
+    
+    int four_attack_row, four_attack_col;
+    if (check_four_attack(game, ai_player, &four_attack_row, &four_attack_col)) {
+        if (rand() % 10 < 5) {
+            *out_row = four_attack_row;
+            *out_col = four_attack_col;
+            return 1;
+        }
+    }
+    
+    int four_defend_row, four_defend_col;
+    if (check_four_attack(game, opponent, &four_defend_row, &four_defend_col)) {
+        if (rand() % 10 < 4) {
+            *out_row = four_defend_row;
+            *out_col = four_defend_col;
+            return 1;
+        }
+    }
+    
+    int moves[BOARD_SIZE * BOARD_SIZE][2];
+    int move_count = get_available_moves(game, ai_player, moves);
+    
+    if (move_count == 0) {
         for (int row = 0; row < BOARD_SIZE; row++) {
             for (int col = 0; col < BOARD_SIZE; col++) {
                 if (game->board[row][col] == EMPTY) {
+                    if (ai_player == BLACK && game_check_forbidden(game, row, col)) {
+                        continue;
+                    }
                     *out_row = row;
                     *out_col = col;
                     return 1;
@@ -704,14 +723,18 @@ int game_ai_move_easy(Game *game, int *out_row, int *out_col) {
         }
     }
     
+    int best_idx = rand() % move_count;
     int best_score = -1;
-    int best_idx = 0;
     
-    for (int i = 0; i < candidate_count; i++) {
-        int row = candidates[i][0];
-        int col = candidates[i][1];
-        int score = evaluate_position(game, row, col, ai_player);
-        score = score / 2 + (rand() % (score / 4 + 10));
+    for (int i = 0; i < move_count; i++) {
+        int row = moves[i][0];
+        int col = moves[i][1];
+        int score = 0;
+        
+        if (rand() % 10 < 3) {
+            score = evaluate_position(game, row, col, ai_player) / 10;
+        }
+        score += rand() % 100;
         
         if (score > best_score) {
             best_score = score;
@@ -719,16 +742,14 @@ int game_ai_move_easy(Game *game, int *out_row, int *out_col) {
         }
     }
     
-    *out_row = candidates[best_idx][0];
-    *out_col = candidates[best_idx][1];
+    *out_row = moves[best_idx][0];
+    *out_col = moves[best_idx][1];
     return 1;
 }
 
 int game_ai_move_medium(Game *game, int *out_row, int *out_col) {
-    int best_score = -1;
-    int best_row = BOARD_SIZE / 2;
-    int best_col = BOARD_SIZE / 2;
     int ai_player = game->current_player;
+    int opponent = (ai_player == BLACK) ? WHITE : BLACK;
     
     if (game->move_count == 0) {
         *out_row = BOARD_SIZE / 2;
@@ -736,34 +757,64 @@ int game_ai_move_medium(Game *game, int *out_row, int *out_col) {
         return 1;
     }
     
-    for (int row = 0; row < BOARD_SIZE; row++) {
-        for (int col = 0; col < BOARD_SIZE; col++) {
-            if (game->board[row][col] != EMPTY) continue;
-            if (!has_neighbor(game, row, col)) continue;
-            
-            if (ai_player == BLACK && game_check_forbidden(game, row, col)) {
-                continue;
-            }
-            
-            int score = evaluate_position(game, row, col, ai_player);
-            
-            if (score > best_score) {
-                best_score = score;
-                best_row = row;
-                best_col = col;
-            }
-        }
+    int win_row, win_col;
+    if (check_immediate_win(game, ai_player, &win_row, &win_col)) {
+        *out_row = win_row;
+        *out_col = win_col;
+        return 1;
     }
     
-    if (best_score == -1) {
+    int defend_row, defend_col;
+    if (check_immediate_win(game, opponent, &defend_row, &defend_col)) {
+        *out_row = defend_row;
+        *out_col = defend_col;
+        return 1;
+    }
+    
+    int best_score = -1;
+    int best_row = BOARD_SIZE / 2;
+    int best_col = BOARD_SIZE / 2;
+    
+    int moves[BOARD_SIZE * BOARD_SIZE][2];
+    int move_count = get_available_moves(game, ai_player, moves);
+    
+    if (move_count == 0) {
         for (int row = 0; row < BOARD_SIZE; row++) {
             for (int col = 0; col < BOARD_SIZE; col++) {
                 if (game->board[row][col] == EMPTY) {
+                    if (ai_player == BLACK && game_check_forbidden(game, row, col)) {
+                        continue;
+                    }
                     *out_row = row;
                     *out_col = col;
                     return 1;
                 }
             }
+        }
+    }
+    
+    for (int i = 0; i < move_count; i++) {
+        int row = moves[i][0];
+        int col = moves[i][1];
+        
+        int score = evaluate_position(game, row, col, ai_player);
+        
+        game->board[row][col] = ai_player;
+        int live_threes = count_live_threes(game, row, col, ai_player);
+        int fours = count_fours(game, row, col, ai_player);
+        game->board[row][col] = EMPTY;
+        
+        if (fours > 0) {
+            score += 5000;
+        }
+        if (live_threes > 0) {
+            score += 1000;
+        }
+        
+        if (score > best_score) {
+            best_score = score;
+            best_row = row;
+            best_col = col;
         }
     }
     
@@ -798,57 +849,56 @@ static int minimax(Game *game, int depth, int alpha, int beta, int is_maximizing
         return evaluate_board(game, ai_player);
     }
     
-    int candidates[BOARD_SIZE * BOARD_SIZE][2];
-    int candidate_count = 0;
-    int candidate_scores[BOARD_SIZE * BOARD_SIZE];
-    
-    for (int row = 0; row < BOARD_SIZE; row++) {
-        for (int col = 0; col < BOARD_SIZE; col++) {
-            if (game->board[row][col] != EMPTY) continue;
-            if (!has_neighbor(game, row, col)) continue;
-            
-            if (current_player == BLACK && game_check_forbidden(game, row, col)) {
-                continue;
-            }
-            
-            candidates[candidate_count][0] = row;
-            candidates[candidate_count][1] = col;
-            candidate_scores[candidate_count] = evaluate_position(game, row, col, current_player);
-            candidate_count++;
+    int win_row, win_col;
+    if (check_immediate_win(game, current_player, &win_row, &win_col)) {
+        if (current_player == ai_player) {
+            if (best_row) *best_row = win_row;
+            if (best_col) *best_col = win_col;
+            return 100000 + depth;
+        } else {
+            return -100000 - depth;
         }
     }
     
-    if (candidate_count == 0) {
+    int moves[BOARD_SIZE * BOARD_SIZE][2];
+    int scores[BOARD_SIZE * BOARD_SIZE];
+    int move_count = get_available_moves(game, current_player, moves);
+    
+    if (move_count == 0) {
         return evaluate_board(game, ai_player);
     }
     
-    for (int i = 0; i < candidate_count - 1; i++) {
-        for (int j = i + 1; j < candidate_count; j++) {
-            if (candidate_scores[j] > candidate_scores[i]) {
-                int temp_score = candidate_scores[i];
-                candidate_scores[i] = candidate_scores[j];
-                candidate_scores[j] = temp_score;
+    for (int i = 0; i < move_count; i++) {
+        scores[i] = evaluate_position(game, moves[i][0], moves[i][1], current_player);
+    }
+    
+    for (int i = 0; i < move_count - 1; i++) {
+        for (int j = i + 1; j < move_count; j++) {
+            if (scores[j] > scores[i]) {
+                int temp_s = scores[i];
+                scores[i] = scores[j];
+                scores[j] = temp_s;
                 
-                int temp_r = candidates[i][0];
-                int temp_c = candidates[i][1];
-                candidates[i][0] = candidates[j][0];
-                candidates[i][1] = candidates[j][1];
-                candidates[j][0] = temp_r;
-                candidates[j][1] = temp_c;
+                int temp_r = moves[i][0];
+                int temp_c = moves[i][1];
+                moves[i][0] = moves[j][0];
+                moves[i][1] = moves[j][1];
+                moves[j][0] = temp_r;
+                moves[j][1] = temp_c;
             }
         }
     }
     
-    int max_consider = (depth == 2) ? 15 : 8;
-    if (candidate_count > max_consider) {
-        candidate_count = max_consider;
+    int max_consider = (depth <= 2) ? 12 : 6;
+    if (move_count > max_consider) {
+        move_count = max_consider;
     }
     
     if (is_maximizing) {
         int max_eval = INT_MIN;
-        for (int i = 0; i < candidate_count; i++) {
-            int row = candidates[i][0];
-            int col = candidates[i][1];
+        for (int i = 0; i < move_count; i++) {
+            int row = moves[i][0];
+            int col = moves[i][1];
             
             game->board[row][col] = current_player;
             
@@ -884,9 +934,9 @@ static int minimax(Game *game, int depth, int alpha, int beta, int is_maximizing
         return max_eval;
     } else {
         int min_eval = INT_MAX;
-        for (int i = 0; i < candidate_count; i++) {
-            int row = candidates[i][0];
-            int col = candidates[i][1];
+        for (int i = 0; i < move_count; i++) {
+            int row = moves[i][0];
+            int col = moves[i][1];
             
             game->board[row][col] = current_player;
             
@@ -921,10 +971,25 @@ static int minimax(Game *game, int depth, int alpha, int beta, int is_maximizing
 
 int game_ai_move_hard(Game *game, int *out_row, int *out_col) {
     int ai_player = game->current_player;
+    int opponent = (ai_player == BLACK) ? WHITE : BLACK;
     
     if (game->move_count == 0) {
         *out_row = BOARD_SIZE / 2;
         *out_col = BOARD_SIZE / 2;
+        return 1;
+    }
+    
+    int win_row, win_col;
+    if (check_immediate_win(game, ai_player, &win_row, &win_col)) {
+        *out_row = win_row;
+        *out_col = win_col;
+        return 1;
+    }
+    
+    int defend_row, defend_col;
+    if (check_immediate_win(game, opponent, &defend_row, &defend_col)) {
+        *out_row = defend_row;
+        *out_col = defend_col;
         return 1;
     }
     
@@ -934,8 +999,11 @@ int game_ai_move_hard(Game *game, int *out_row, int *out_col) {
     Game temp_game = *game;
     
     int depth = 3;
-    if (game->move_count < 5) {
+    if (game->move_count < 8) {
         depth = 2;
+    }
+    if (game->move_count < 4) {
+        depth = 1;
     }
     
     minimax(&temp_game, depth, INT_MIN, INT_MAX, 1, ai_player, &best_row, &best_col);
