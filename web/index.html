@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>五子棋对战</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Microsoft YaHei', 'PingFang SC', sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+
+        .container {
+            background: rgba(255, 255, 255, 0.95);
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            padding: 30px;
+            max-width: 900px;
+            width: 100%;
+        }
+
+        h1 {
+            text-align: center;
+            color: #333;
+            margin-bottom: 20px;
+            font-size: 2.5em;
+            text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.1);
+        }
+
+        .game-setup {
+            text-align: center;
+            padding: 40px;
+        }
+
+        .game-setup h2 {
+            color: #555;
+            margin-bottom: 30px;
+            font-size: 1.5em;
+        }
+
+        .choices {
+            display: flex;
+            justify-content: center;
+            gap: 40px;
+            margin-bottom: 30px;
+        }
+
+        .choice {
+            cursor: pointer;
+            padding: 30px 50px;
+            border: 3px solid #ddd;
+            border-radius: 15px;
+            transition: all 0.3s ease;
+            background: #fafafa;
+        }
+
+        .choice:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.15);
+            border-color: #667eea;
+        }
+
+        .choice.black {
+            background: linear-gradient(145deg, #2c2c2c, #1a1a1a);
+        }
+
+        .choice.white {
+            background: linear-gradient(145deg, #ffffff, #f0f0f0);
+        }
+
+        .choice .stone {
+            width: 80px;
+            height: 80px;
+            border-radius: 50%;
+            margin: 0 auto 15px;
+        }
+
+        .choice.black .stone {
+            background: radial-gradient(circle at 30% 30%, #666, #111);
+            box-shadow: 3px 3px 10px rgba(0, 0, 0, 0.5);
+        }
+
+        .choice.white .stone {
+            background: radial-gradient(circle at 30% 30%, #fff, #ccc);
+            box-shadow: 3px 3px 10px rgba(0, 0, 0, 0.3);
+            border: 1px solid #aaa;
+        }
+
+        .choice .label {
+            font-size: 1.2em;
+            font-weight: bold;
+        }
+
+        .choice.black .label {
+            color: #fff;
+        }
+
+        .choice.white .label {
+            color: #333;
+        }
+
+        .game-area {
+            display: none;
+        }
+
+        .game-info {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+            padding: 15px 25px;
+            background: #f8f9fa;
+            border-radius: 10px;
+        }
+
+        .current-player {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-size: 1.1em;
+            font-weight: bold;
+            color: #333;
+        }
+
+        .current-player .stone-indicator {
+            width: 24px;
+            height: 24px;
+            border-radius: 50%;
+        }
+
+        .current-player.black .stone-indicator {
+            background: radial-gradient(circle at 30% 30%, #666, #111);
+        }
+
+        .current-player.white .stone-indicator {
+            background: radial-gradient(circle at 30% 30%, #fff, #ccc);
+            border: 1px solid #aaa;
+        }
+
+        .buttons {
+            display: flex;
+            gap: 15px;
+        }
+
+        button {
+            padding: 10px 20px;
+            font-size: 1em;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            font-weight: bold;
+        }
+
+        .btn-restart {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+
+        .btn-restart:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(102, 126, 234, 0.4);
+        }
+
+        .btn-new-game {
+            background: linear-gradient(135deg, #11998e 0%, #38ef7d 100%);
+            color: white;
+        }
+
+        .btn-new-game:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(17, 153, 142, 0.4);
+        }
+
+        .board-container {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+
+        .board {
+            position: relative;
+            background: #DEB887;
+            border: 3px solid #8B4513;
+            border-radius: 5px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+        }
+
+        .board-canvas {
+            display: block;
+        }
+
+        .game-over {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.7);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+        }
+
+        .game-over.show {
+            display: flex;
+        }
+
+        .game-over-content {
+            background: white;
+            padding: 50px;
+            border-radius: 20px;
+            text-align: center;
+            animation: popIn 0.3s ease;
+        }
+
+        @keyframes popIn {
+            from {
+                transform: scale(0.8);
+                opacity: 0;
+            }
+            to {
+                transform: scale(1);
+                opacity: 1;
+            }
+        }
+
+        .game-over-content h2 {
+            font-size: 2.5em;
+            margin-bottom: 20px;
+            color: #333;
+        }
+
+        .game-over-content.black-win h2 {
+            color: #1a1a1a;
+        }
+
+        .game-over-content.white-win h2 {
+            color: #666;
+        }
+
+        .game-over-content.draw h2 {
+            color: #8B4513;
+        }
+
+        .game-over-content.forbidden h2 {
+            color: #e74c3c;
+        }
+
+        .message {
+            position: fixed;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            padding: 15px 30px;
+            background: #e74c3c;
+            color: white;
+            border-radius: 10px;
+            font-weight: bold;
+            display: none;
+            z-index: 2000;
+            animation: slideDown 0.3s ease;
+        }
+
+        @keyframes slideDown {
+            from {
+                transform: translateX(-50%) translateY(-100%);
+            }
+            to {
+                transform: translateX(-50%) translateY(0);
+            }
+        }
+
+        .message.show {
+            display: block;
+        }
+
+        .status-bar {
+            text-align: center;
+            margin-top: 15px;
+            padding: 10px;
+            background: #f8f9fa;
+            border-radius: 8px;
+            font-size: 0.95em;
+            color: #666;
+        }
+
+        .rules-info {
+            margin-top: 20px;
+            padding: 15px;
+            background: #fff8e1;
+            border-radius: 10px;
+            font-size: 0.9em;
+            color: #555;
+        }
+
+        .rules-info h4 {
+            margin-bottom: 10px;
+            color: #8B4513;
+        }
+
+        .rules-info ul {
+            list-style-position: inside;
+            line-height: 1.6;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>五子棋对战</h1>
+        
+        <div id="gameSetup" class="game-setup">
+            <h2>选择你的棋子</h2>
+            <div class="choices">
+                <div class="choice black" onclick="startGame('black')">
+                    <div class="stone"></div>
+                    <div class="label">黑棋（先行）</div>
+                </div>
+                <div class="choice white" onclick="startGame('white')">
+                    <div class="stone"></div>
+                    <div class="label">白棋（后行）</div>
+                </div>
+            </div>
+            
+            <div class="rules-info">
+                <h4>游戏规则</h4>
+                <ul>
+                    <li>黑棋先行，双方轮流下子</li>
+                    <li>先将五颗棋子连成一线（横、竖、斜）者获胜</li>
+                    <li><strong>黑棋禁手规则：</strong></li>
+                    <ul>
+                        <li>三三禁手：同时形成两个活三</li>
+                        <li>四四禁手：同时形成两个活四或冲四</li>
+                        <li>长连禁手：形成超过五颗棋子的连线</li>
+                    </ul>
+                </ul>
+            </div>
+        </div>
+        
+        <div id="gameArea" class="game-area">
+            <div class="game-info">
+                <div id="currentPlayer" class="current-player black">
+                    <div class="stone-indicator"></div>
+                    <span id="playerText">当前：黑棋</span>
+                </div>
+                <div class="buttons">
+                    <button class="btn-restart" onclick="restartGame()">重新开始</button>
+                    <button class="btn-new-game" onclick="newGame()">选择棋子</button>
+                </div>
+            </div>
+            
+            <div class="board-container">
+                <div class="board">
+                    <canvas id="boardCanvas" width="570" height="570"></canvas>
+                </div>
+            </div>
+            
+            <div class="status-bar">
+                <span id="statusText">点击棋盘交叉点落子</span>
+            </div>
+        </div>
+    </div>
+    
+    <div id="message" class="message"></div>
+    
+    <div id="gameOver" class="game-over">
+        <div id="gameOverContent" class="game-over-content">
+            <h2 id="winnerText">黑棋获胜！</h2>
+            <button class="btn-restart" onclick="restartGame()">再来一局</button>
+            <button class="btn-new-game" onclick="newGame()" style="margin-left: 15px;">选择棋子</button>
+        </div>
+    </div>
+
+    <script src="game.js"></script>
+</body>
+</html>
